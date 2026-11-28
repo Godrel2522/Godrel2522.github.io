@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Кубический мир: алмаз — демо</title>
+<style>
+  :root{
+    --bg:#0a0e13; --panel:#121a23; --panel2:#0e151d; --line:#223141;
+    --text:#e9f0f7; --dim:#8ea3b8; --accent:#79d15b; --accent2:#4f9be8;
+    --gold:#f2c14e; --danger:#e5644f;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; overflow:hidden;
+    background:radial-gradient(1200px 700px at 50% -15%, #16212d, var(--bg));
+    color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,sans-serif;
+    display:flex; justify-content:center; padding:14px;
+  }
+  .app{width:min(1180px,100%); height:100%; display:flex; flex-direction:column; gap:10px}
+  header{display:flex; align-items:center; gap:14px; flex-wrap:wrap}
+  .brand{display:flex; align-items:center; gap:10px}
+  .cube{width:34px;height:34px;border-radius:8px;background:linear-gradient(160deg,#8fd96a,#4f8f3b);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25),0 0 18px rgba(121,209,91,.25)}
+  h1{margin:0;font-size:20px;letter-spacing:.4px}
+  .brand p{margin:2px 0 0;color:var(--dim);font-size:12px}
+  .goal{flex:1;min-width:220px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:7px 12px;display:flex;align-items:center;gap:10px}
+  .goal span{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--dim)}
+  .goal b{font-size:14px}
+  .stats{display:flex;gap:8px}
+  .stats > div{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 10px;min-width:74px}
+  .stats span{display:block;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--dim)}
+  .stats b{font-size:14px}
+  .stage{position:relative;flex:1;min-height:0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#9fd4ff}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+  .toast{
+    position:absolute;left:50%;bottom:16px;transform:translate(-50%,12px);
+    background:rgba(10,16,22,.92);border:1px solid var(--line);color:var(--text);
+    padding:8px 14px;border-radius:9px;font-size:13px;opacity:0;pointer-events:none;
+    transition:.18s ease;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis;
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .touch{position:absolute;inset:auto 0 10px;display:none;justify-content:space-between;padding:0 12px;pointer-events:none}
+  .pad{display:flex;gap:8px;pointer-events:auto}
+  .pad button{
+    width:56px;height:56px;border-radius:14px;border:1px solid rgba(255,255,255,.28);
+    background:rgba(10,16,22,.55);color:#fff;font-size:20px;backdrop-filter:blur(4px);
+  }
+  .pad button:active{background:rgba(121,209,91,.55)}
+  #modeBtn{width:60px;font-size:20px}
+  .bottom{display:flex;align-items:center;gap:10px}
+  .hotbar{display:flex;gap:6px;flex:1;overflow:auto;padding:2px}
+  .slot{
+    position:relative;width:58px;height:58px;flex:0 0 auto;border-radius:10px;
+    border:1px solid var(--line);background:var(--panel2);display:flex;align-items:center;justify-content:center;
+    font-size:24px;cursor:pointer;transition:.12s;
+  }
+  .slot.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(121,209,91,.22), inset 0 0 16px rgba(121,209,91,.12)}
+  .slot.empty{opacity:.35}
+  .slot b{position:absolute;right:4px;bottom:2px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
+  .slot small{position:absolute;left:4px;top:3px;font-size:8px;color:var(--dim)}
+  .btn{
+    border:1px solid var(--line);background:var(--panel);color:var(--text);
+    border-radius:10px;padding:11px 16px;font-size:14px;cursor:pointer;font-family:inherit;
+  }
+  .btn:hover{background:#182230}
+  a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit;white-space:nowrap}
+  .btn.solid{background:var(--accent);color:#0b1707;border-color:transparent;font-weight:600}
+  .btn.craft{min-width:118px}
+  .btn.craft span{display:inline-block;margin-left:6px;font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+  .overlay{position:fixed;inset:0;background:rgba(6,9,13,.78);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px;z-index:20}
+  .overlay[hidden]{display:none}
+  .modal{
+    width:min(760px,100%);max-height:88vh;overflow:auto;background:var(--panel);
+    border:1px solid var(--line);border-radius:16px;padding:24px 26px;
+    box-shadow:0 24px 70px rgba(0,0,0,.55);
+  }
+  .modal h2{margin:0 0 6px;font-size:26px}
+  .modal p.lead{margin:0 0 16px;color:var(--dim);font-size:14px;line-height:1.5}
+  .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:14px 0 18px}
+  .keys div{border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:9px 11px;font-size:13px;color:var(--dim)}
+  .keys b{color:var(--text)}
+  .recipes{display:grid;gap:8px;margin:14px 0}
+  .recipe{display:flex;align-items:center;gap:12px;border:1px solid var(--line);background:var(--panel2);border-radius:11px;padding:10px 12px}
+  .recipe .ico{width:38px;height:38px;border-radius:9px;background:#101922;display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto}
+  .recipe .txt{flex:1;min-width:0}
+  .recipe .txt b{display:block;font-size:14px}
+  .recipe .txt small{color:var(--dim);font-size:12px}
+  .recipe button{flex:0 0 auto}
+  .recipe.locked{opacity:.55}
+  .recipe.locked .txt small{color:var(--danger)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .result{font-size:44px;font-weight:700;letter-spacing:1px;margin:8px 0 0}
+  .sub{color:var(--dim);margin:2px 0 14px}
+  .final{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 4px}
+  .final div{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:10px 14px;min-width:110px}
+  .final span{display:block;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:1px}
+  .final b{font-size:17px}
+  .hintline{margin-top:12px;color:var(--dim);font-size:12px;line-height:1.45}
+  .namefield{display:flex;flex-direction:column;gap:6px;margin:14px 0}
+  .namefield label{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--dim)}
+  .namefield input{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:10px 12px;font-size:14px;font-family:inherit;outline:none}
+  .namefield input:focus{border-color:#79d15b}
+  .records{margin:14px 0 4px;border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:12px;padding:11px 13px}
+  .rec-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:10.5px;letter-spacing:.5px;color:var(--dim);text-transform:uppercase;margin-bottom:7px}
+  .rec-head b{color:#b6f09a;font-size:11.5px;text-transform:none;letter-spacing:0}
+  .records ol{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+  .records li{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--dim)}
+  .records li b{color:var(--text);font-variant-numeric:tabular-nums}
+  .rec-empty{margin:0;font-size:12px;color:var(--dim)}
+
+  @media (max-width:820px){
+    body{padding:8px}
+    header{gap:8px}
+    h1{font-size:17px}
+    .stats > div{min-width:62px;padding:5px 8px}
+    .stats b{font-size:12px}
+    .goal{min-width:0}
+    .touch{display:flex}
+    .slot{width:50px;height:50px;font-size:21px}
+    .btn.craft{min-width:auto;padding:10px 12px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="cube"></div>
+      <div>
+        <h1>Кубический мир</h1>
+        <p>демо · добыть алмаз</p>
+      </div>
+    </div>
+    <div class="goal"><span>Цель</span><b id="goalText">Скрафти верстак</b></div>
+    <div class="stats">
+      <div><span>Время</span><b id="timeText">0:00</b></div>
+      <div><span>Глубина</span><b id="depthText">0 м</b></div>
+      <div><span>Кирка</span><b id="pickText">руки</b></div>
+    </div>
+    <a class="btn menu-link" href="index.html">Меню</a>
+  </header>
+
+  <div class="stage">
+    <canvas id="game"></canvas>
+    <div class="toast" id="toast"></div>
+    <div class="touch">
+      <div class="pad">
+        <button data-key="left" aria-label="влево">◀</button>
+        <button data-key="right" aria-label="вправо">▶</button>
+      </div>
+      <div class="pad">
+        <button data-key="jump" aria-label="прыжок">▲</button>
+        <button id="modeBtn" aria-label="режим">⛏</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="hotbar" id="hotbar"></div>
+    <button class="btn craft" id="craftBtn">Крафт <span>E</span></button>
+  </div>
+</div>
+
+<div class="overlay" id="startOverlay">
+  <div class="modal">
+    <h2>Кубический мир: алмаз</h2>
+    <p class="lead">Демо-версия в духе Minecraft: копай, крафти кирки, спускайся глубже и найди алмаз. Мир генерируется заново при каждом запуске.</p>
+    <div class="keys">
+      <div><b>A / D</b> или <b>← →</b> — идти</div>
+      <div><b>Пробел</b> или <b>W</b> — прыжок</div>
+      <div><b>ЛКМ</b> — копать, <b>ПКМ</b> — ставить блок</div>
+      <div><b>1–6</b> — выбрать блок, <b>E</b> — крафт</div>
+    </div>
+    <p class="lead" style="margin-bottom:6px">С чего начать: срубить дерево → сделать доски → верстак → деревянную кирку → камень → каменную кирку → железо → железную кирку → алмаз.</p>
+    <div class="namefield">
+      <label for="mcName">Как тебя зовут</label>
+      <input id="mcName" type="text" maxlength="14" placeholder="Например, Миша" autocomplete="off">
+    </div>
+    <div class="records" id="mcRecords"></div>
+    <div class="row">
+      <button class="btn solid" id="playBtn" style="padding:12px 22px">Новый мир</button>
+      <button class="btn" id="mcResume" type="button" hidden>Продолжить</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="craftOverlay" hidden>
+  <div class="modal">
+    <h2>Крафт</h2>
+    <p class="lead">Кирки и палки делаются только рядом с верстаком. Поставь его в мире (выбери слот «🧰» и нажми на землю).</p>
+    <div class="recipes" id="recipeList"></div>
+    <div class="row"><button class="btn" id="closeCraft">Закрыть</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="winOverlay" hidden>
+  <div class="modal">
+    <h2>Алмаз найден!</h2>
+    <p class="lead" style="margin-bottom:0">Ты прошёл демо-версию: от дерева до алмаза.</p>
+    <div class="result" id="winTime">0:00</div>
+    <div class="sub">времени в шахте</div>
+    <div class="final">
+      <div><span>Блоков добыто</span><b id="winMined">0</b></div>
+      <div><span>Глубина</span><b id="winDepth">0 м</b></div>
+      <div><span>Кирка</span><b id="winPick">руки</b></div>
+    </div>
+    <div class="row">
+      <button class="btn solid" id="againBtn">Новый мир</button>
+      <button class="btn" id="closeWin">Посмотреть</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const T = 32;
+  const WW = 240, WH = 72;
+  const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, WOOD = 4, LEAF = 5,
+        COAL = 6, IRON = 7, DIAMOND = 8, PLANKS = 9, BENCH = 10, TORCH = 11, BEDROCK = 12;
+
+  const DEF = {
+    [GRASS]:   { name:"Трава",   solid:true,  hp:2,  drop:"dirt",   color:"#8a5a33", top:"#69b34c" },
+    [DIRT]:    { name:"Земля",   solid:true,  hp:2,  drop:"dirt",   color:"#8a5a33" },
+    [STONE]:   { name:"Камень",  solid:true,  hp:8,  drop:"stone",  color:"#7c8794" },
+    [WOOD]:    { name:"Дерево",  solid:true,  hp:3,  drop:"wood",   color:"#8b5a2b" },
+    [LEAF]:    { name:"Листва",  solid:true,  hp:1,  drop:null,     color:"#3e8e41" },
+    [COAL]:    { name:"Уголь",   solid:true,  hp:6,  drop:"coal",   color:"#7c8794", tier:1, ore:"#20242a" },
+    [IRON]:    { name:"Железо",  solid:true,  hp:12, drop:"iron",   color:"#7c8794", tier:2, ore:"#d8a878" },
+    [DIAMOND]: { name:"Алмаз",   solid:true,  hp:14, drop:"diamond",color:"#7c8794", tier:3, ore:"#6fe7e0" },
+    [PLANKS]:  { name:"Доски",   solid:true,  hp:3,  drop:"planks", color:"#c08a4a" },
+    [BENCH]:   { name:"Верстак", solid:true,  hp:3,  drop:"bench",  color:"#a9743e" },
+    [TORCH]:   { name:"Факел",   solid:false, hp:1,  drop:"torch",  color:"#3a2a18" },
+    [BEDROCK]: { name:"Бедрок",  solid:true,  hp:Infinity, drop:null, color:"#2b2f36" }
+  };
+
+  const ITEM = {
+    dirt:   { name:"Земля",  icon:"🟫" },
+    stone:  { name:"Камень", icon:"🪨" },
+    wood:   { name:"Бревно", icon:"🪵" },
+    planks: { name:"Доски",  icon:"🟧" },
+    bench:  { name:"Верстак",icon:"🧰" },
+    torch:  { name:"Факел",  icon:"🔥" },
+    coal:   { name:"Уголь",  icon:"⚫" },
+    iron:   { name:"Железо", icon:"🔩" },
+    diamond:{ name:"Алмаз",  icon:"💎" },
+    stick:  { name:"Палка",  icon:"🥢" }
+  };
+
+  const PLACE = { dirt:DIRT, stone:STONE, wood:WOOD, planks:PLANKS, bench:BENCH, torch:TORCH };
+  const HOTBAR = ["dirt","stone","wood","planks","bench","torch"];
+  const TIER = ["руки","деревянная кирка","каменная кирка","железная кирка"];
+  const PICKNAME = ["руки","деревянная","каменная","железная"];
+
+  const RECIPES = [
+    { key:"planks",   title:"Доски ×4",         need:{wood:1},          out:"planks" },
+    { key:"stick",    title:"Палки ×4",          need:{planks:2},        out:"stick" },
+    { key:"bench",    title:"Верстак",           need:{planks:4},        out:"bench" },
+    { key:"pick_wood",title:"Деревянная кирка",  need:{planks:3,stick:2},out:"pick", pick:1, bench:true },
+    { key:"pick_stone",title:"Каменная кирка",   need:{stone:3,stick:2}, out:"pick", pick:2, bench:true },
+    { key:"pick_iron",title:"Железная кирка",    need:{iron:3,stick:2},  out:"pick", pick:3, bench:true },
+    { key:"torch",    title:"Факелы ×4",         need:{coal:1,stick:1},  out:"torch" }
+  ];
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  let world = new Uint8Array(WW * WH);
+  let heights = new Int16Array(WW);
+  let dmg = new Map();
+  let inv = {};
+  let pick = 0;
+  let mined = 0;
+  let sel = 0;
+  let running = false;
+  let won = false;
+  let mode = "mine";
+  let startAt = 0;
+  let elapsed = 0;
+  let hudTimer = 0;
+  let toastTimer = 0;
+  let holdTimer = null;
+  let holdTile = null;
+  let last = 0;
+
+  const player = { x:0, y:0, vx:0, vy:0, w:22, h:44, face:1, onGround:false };
+  const cam = { x:0, y:0 };
+  const keys = Object.create(null);
+  const touch = { left:false, right:false, jump:false };
+
+  const MC_SAVE = "igroteka:mc:save";
+  const MC_SCORES = "igroteka:mc:scores";
+  const PLAYER_KEY = "igroteka:player";
+
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+  }
+
+  function mcName(){
+    const el = document.getElementById("mcName");
+    const v = el && el.value ? el.value.trim().slice(0, 14) : "";
+    return v || "Игрок";
+  }
+
+  function toB64(arr){
+    let s = "";
+    for (let i=0; i<arr.length; i+=0x8000){
+      s += String.fromCharCode.apply(null, arr.subarray(i, i+0x8000));
+    }
+    return btoa(s);
+  }
+
+  function fromB64(str){
+    const bin = atob(str);
+    const out = new Uint8Array(bin.length);
+    for (let i=0; i<bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function saveMC(){
+    if (!running && !won) return;
+    try {
+      localStorage.setItem(MC_SAVE, JSON.stringify({
+        name: mcName(),
+        world: toB64(world),
+        heights: Array.from(heights),
+        inv: inv,
+        pick: pick,
+        mined: mined,
+        sel: sel,
+        elapsed: elapsed,
+        won: won,
+        x: player.x,
+        y: player.y,
+        face: player.face,
+        ts: Date.now()
+      }));
+      localStorage.setItem(PLAYER_KEY, mcName());
+    } catch (e) {}
+  }
+
+  function restoreMC(){
+    let d = null;
+    try {
+      const raw = localStorage.getItem(MC_SAVE);
+      if (raw) d = JSON.parse(raw);
+    } catch (e) { return null; }
+    if (!d || !d.world) return null;
+    try {
+      world = fromB64(d.world);
+      heights = Int16Array.from(d.heights || []);
+      inv = d.inv || {};
+      pick = d.pick || 0;
+      mined = d.mined || 0;
+      sel = d.sel || 0;
+      elapsed = d.elapsed || 0;
+      won = !!d.won;
+      player.x = d.x; player.y = d.y; player.face = d.face || 1;
+      player.vx = 0; player.vy = 0;
+      running = false;
+      startAt = performance.now() - elapsed;
+      return d;
+    } catch (e) { return null; }
+  }
+
+  function mcScores(){
+    try { return JSON.parse(localStorage.getItem(MC_SCORES) || "[]"); } catch (e) { return []; }
+  }
+
+  function saveMCScore(){
+    const list = mcScores();
+    list.push({ name: mcName(), ms: Math.round(elapsed), mined: mined, ts: Date.now() });
+    list.sort((a, b) => a.ms - b.ms);
+    try { localStorage.setItem(MC_SCORES, JSON.stringify(list.slice(0, 40))); } catch (e) {}
+  }
+
+  function renderMCRecords(){
+    const el = document.getElementById("mcRecords");
+    if (!el) return;
+    const list = mcScores();
+    const name = mcName();
+    const mine = list.filter(x => x.name === name).sort((a, b) => a.ms - b.ms)[0];
+    el.innerHTML =
+      '<div class="rec-head"><span>Рекорды на этом устройстве</span>' +
+      (mine ? "<b>твой лучший: " + fmtTime(mine.ms) + "</b>" : "") +
+      "</div>" +
+      (list.length
+        ? "<ol>" + list.slice(0, 5).map((x, i) =>
+            "<li><span>" + (i+1) + ". " + esc(x.name) + "</span><b>" + fmtTime(x.ms) + "</b></li>").join("") + "</ol>"
+        : '<p class="rec-empty">Пока нет финишей — стань первым.</p>');
+  }
+
+  const GRAV = 1500, SPEED = 165, JUMP = 430;
+
+  function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+
+  function get(x,y){
+    if (x<0 || x>=WW) return BEDROCK;
+    if (y<0) return AIR;
+    if (y>=WH) return BEDROCK;
+    return world[y*WW+x];
+  }
+  function set(x,y,v){
+    if (x<0 || x>=WW || y<0 || y>=WH) return;
+    world[y*WW+x] = v;
+  }
+  function isSolid(id){ return !!(DEF[id] && DEF[id].solid); }
+
+  function rng(seed){
+    let s = seed >>> 0;
+    return function(){
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function generate(){
+    world.fill(AIR);
+    dmg.clear();
+    const r = rng((Date.now() ^ (Math.random()*1e9)) >>> 0);
+    const baseH = 26;
+    for (let x=0; x<WW; x++){
+      const h = Math.round(baseH + Math.sin(x*0.08)*2.6 + Math.sin(x*0.21+1.3)*1.7 + (r()*1.4-0.7));
+      heights[x] = h;
+      for (let y=h; y<WH; y++){
+        let id = STONE;
+        if (y === h) id = GRASS;
+        else if (y < h+4) id = DIRT;
+        if (y >= WH-2) id = BEDROCK;
+        set(x,y,id);
+      }
+    }
+
+    const veins = [
+      [COAL, 150, 8, WH-8],
+      [IRON, 95, 16, WH-6],
+      [DIAMOND, 30, 40, WH-4]
+    ];
+    for (const [id,count,minY,maxY] of veins){
+      for (let i=0; i<count; i++){
+        const cx = 2 + Math.floor(r()*(WW-4));
+        const cy = minY + Math.floor(r()*(maxY-minY));
+        const n = 3 + Math.floor(r()*4);
+        for (let k=0; k<n; k++){
+          const x = clamp(cx + Math.floor(r()*3) - 1, 1, WW-2);
+          const y = clamp(cy + Math.floor(r()*2), 1, WH-3);
+          if (get(x,y) === STONE) set(x,y,id);
+        }
+      }
+    }
+
+    let x = 5 + Math.floor(r()*6);
+    while (x < WW-6){
+      const h = heights[x];
+      if (get(x,h) === GRASS && get(x,h-1) === AIR){
+        const th = 3 + Math.floor(r()*3);
+        for (let i=1; i<=th; i++) set(x, h-i, WOOD);
+        const top = h-th;
+        for (let dx=-2; dx<=2; dx++){
+          for (let dy=-2; dy<=1; dy++){
+            if (Math.abs(dx) === 2 && (dy === 1 || dy === -2)) continue;
+            const tx = x+dx, ty = top+dy;
+            if (get(tx,ty) === AIR) set(tx,ty,LEAF);
+          }
+        }
+      }
+      x += 8 + Math.floor(r()*8);
+    }
+
+    const sx = Math.floor(WW/2);
+    for (let cx=sx-3; cx<=sx+3; cx++){
+      for (let y=heights[cx]-6; y<heights[cx]; y++){
+        const id = get(cx,y);
+        if (id === LEAF || id === WOOD) set(cx,y,AIR);
+      }
+    }
+
+    player.x = (sx+0.5)*T - player.w/2;
+    player.y = heights[sx]*T - player.h - 1;
+    player.vx = 0; player.vy = 0; player.onGround = false;
+    cam.x = player.x - canvas.clientWidth/2;
+    cam.y = player.y - canvas.clientHeight*0.55;
+  }
+
+  function collides(){
+    const x1 = Math.floor(player.x/T), x2 = Math.floor((player.x+player.w-0.01)/T);
+    const y1 = Math.floor(player.y/T), y2 = Math.floor((player.y+player.h-0.01)/T);
+    for (let x=x1; x<=x2; x++)
+      for (let y=y1; y<=y2; y++)
+        if (isSolid(get(x,y))) return true;
+    return false;
+  }
+
+  function tileFromEvent(e){
+    const r = canvas.getBoundingClientRect();
+    const wx = e.clientX - r.left + cam.x;
+    const wy = e.clientY - r.top + cam.y;
+    return { x: Math.floor(wx/T), y: Math.floor(wy/T) };
+  }
+
+  function inReach(t){
+    const cx = (t.x+0.5)*T, cy = (t.y+0.5)*T;
+    const px = player.x + player.w/2, py = player.y + player.h/2;
+    return Math.hypot(cx-px, cy-py) <= 5.4*T;
+  }
+
+  function hit(tx,ty){
+    const id = get(tx,ty);
+    if (!isSolid(id)) { stopMine(); return; }
+    const def = DEF[id];
+    const need = def.tier || 0;
+    if (pick < need){
+      toast("Нужна " + TIER[need]);
+      stopMine();
+      return;
+    }
+    const key = tx + "," + ty;
+    const left = (dmg.has(key) ? dmg.get(key) : def.hp) - (1 + pick);
+    if (left <= 0){
+      dmg.delete(key);
+      set(tx,ty,AIR);
+      if (def.drop){
+        inv[def.drop] = (inv[def.drop] || 0) + 1;
+      }
+      mined++;
+      stopMine();
+      renderHotbar();
+      updateHud();
+      updateGoal();
+      if (inv.diamond > 0) win();
+    } else {
+      dmg.set(key, left);
+    }
+  }
+
+  function startMine(t){
+    if (!running || won) return;
+    if (!isSolid(get(t.x,t.y))) return;
+    if (!inReach(t)) { toast("Слишком далеко"); return; }
+    stopMine();
+    hit(t.x,t.y);
+    holdTile = { x:t.x, y:t.y };
+    holdTimer = setInterval(() => hit(t.x,t.y), 140);
+  }
+
+  function stopMine(){
+    if (holdTimer){ clearInterval(holdTimer); holdTimer = null; }
+    holdTile = null;
+  }
+
+  function benchNearby(){
+    const px = Math.floor((player.x+player.w/2)/T);
+    const py = Math.floor((player.y+player.h/2)/T);
+    for (let x=px-8; x<=px+8; x++)
+      for (let y=py-6; y<=py+6; y++)
+        if (get(x,y) === BENCH) return true;
+    return false;
+  }
+
+  function playerHitsTile(t){
+    return player.x < (t.x+1)*T && player.x+player.w > t.x*T &&
+           player.y < (t.y+1)*T && player.y+player.h > t.y*T;
+  }
+
+  function hasNeighbor(t){
+    return isSolid(get(t.x-1,t.y)) || isSolid(get(t.x+1,t.y)) ||
+           isSolid(get(t.x,t.y-1)) || isSolid(get(t.x,t.y+1));
+  }
+
+  function needText(item){
+    const craftOnly = item === "planks" || item === "bench" || item === "torch";
+    return (craftOnly ? "Сначала скрафти: " : "Нет в инвентаре: ") + ITEM[item].name.toLowerCase();
+  }
+
+  function setMode(m){
+    mode = m;
+    const b = document.getElementById("modeBtn");
+    b.textContent = m === "mine" ? "⛏" : "🧱";
+    b.title = m === "mine" ? "Копать" : "Ставить блок";
+  }
+
+  function placeSpot(t){
+    if (get(t.x,t.y) === AIR) return t;
+    const px = player.x + player.w/2;
+    const side = { x: t.x + (px < (t.x+0.5)*T ? 1 : -1), y: t.y };
+    const spots = [{ x:t.x, y:t.y-1 }, side, { x:t.x, y:t.y+1 }];
+    for (const c of spots){
+      if (get(c.x,c.y) === AIR) return c;
+    }
+    return null;
+  }
+
+  function placeAt(t){
+    if (!running || won) return;
+    const item = HOTBAR[sel];
+    if (!(inv[item] > 0)){ toast("Слот пуст — включи ⛏, чтобы копать"); setMode("mine"); return; }
+    const spot = placeSpot(t);
+    if (!spot){ toast("Здесь некуда ставить"); return; }
+    if (playerHitsTile(spot)){ toast("Здесь стоишь"); return; }
+    if (!hasNeighbor(spot)){ toast("Нужна опора рядом"); return; }
+    if (!inReach(spot)){ toast("Слишком далеко"); return; }
+    set(spot.x, spot.y, PLACE[item]);
+    inv[item]--;
+    if (inv[item] <= 0) { delete inv[item]; if (HOTBAR[sel] === item) sel = 0; }
+    renderHotbar();
+    updateGoal();
+    if (PLACE[item] === BENCH) toast("Верстак стоит — жми E рядом");
+  }
+
+  function toast(text){
+    const el = document.getElementById("toast");
+    el.textContent = text;
+    el.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("on"), 1800);
+  }
+
+  function fmtTime(ms){
+    const s = Math.floor(ms/1000);
+    return Math.floor(s/60) + ":" + String(s % 60).padStart(2,"0");
+  }
+
+  function depthNow(){
+    const px = clamp(Math.floor((player.x+player.w/2)/T), 0, WW-1);
+    const feet = Math.floor((player.y + player.h) / T);
+    return Math.max(0, feet - heights[px]);
+  }
+
+  function updateGoal(){
+    const el = document.getElementById("goalText");
+    let text = "Скрафти верстак (4 доски)";
+    if (inv.diamond > 0) text = "Алмаз найден";
+    else if (pick === 0 && (inv.bench > 0 || benchNearby())) text = "Сделай деревянную кирку у верстака";
+    else if (pick === 0) text = "Скрафти верстак (4 доски)";
+    else if (pick === 1) text = "Добудь камень и сделай каменную кирку";
+    else if (pick === 2) text = "Найди железо и сделай железную кирку";
+    else if (pick === 3) text = "Копай глубже: ищи алмаз";
+    if (text !== el.textContent) el.textContent = text;
+  }
+
+  function updateHud(){
+    document.getElementById("pickText").textContent = PICKNAME[pick];
+    document.getElementById("timeText").textContent = fmtTime(elapsed);
+    document.getElementById("depthText").textContent = depthNow() + " м";
+  }
+
+  function renderHotbar(){
+    const bar = document.getElementById("hotbar");
+    bar.innerHTML = HOTBAR.map((id,i) => {
+      const n = inv[id] || 0;
+      return '<div class="slot' + (i===sel ? " sel" : "") + (n ? "" : " empty") + '" data-slot="' + i + '">' +
+        '<span>' + ITEM[id].icon + '</span>' +
+        '<small>' + (i+1) + '</small>' +
+        (n ? '<b>' + n + '</b>' : "") +
+      '</div>';
+    }).join("");
+    bar.querySelectorAll("[data-slot]").forEach(el => {
+      el.addEventListener("click", () => {
+        const i = Number(el.dataset.slot);
+        if (!(inv[HOTBAR[i]] > 0)) { toast(needText(HOTBAR[i])); return; }
+        sel = i;
+        renderHotbar();
+      });
+    });
+  }
+
+  function canCraft(rc){
+    if (rc.out === "pick" && pick >= rc.pick) return false;
+    if (rc.bench && !benchNearby()) return false;
+    return Object.keys(rc.need).every(id => (inv[id] || 0) >= rc.need[id]);
+  }
+
+  function missingText(rc){
+    if (rc.out === "pick" && pick >= rc.pick) return "уже есть кирка лучше";
+    if (rc.bench && !benchNearby()) return "нужен верстак рядом";
+    const miss = [];
+    Object.keys(rc.need).forEach(id => {
+      const have = inv[id] || 0;
+      if (have < rc.need[id]) miss.push(ITEM[id].name.toLowerCase() + " " + have + "/" + rc.need[id]);
+    });
+    return miss.join(", ");
+  }
+
+  function renderCraft(){
+    const list = document.getElementById("recipeList");
+    list.innerHTML = RECIPES.map(rc => {
+      const ok = canCraft(rc);
+      const need = Object.keys(rc.need).map(id => ITEM[id].icon + "×" + rc.need[id]).join(" ");
+      return '<div class="recipe' + (ok ? "" : " locked") + '">' +
+        '<div class="ico">' + (rc.out === "pick" ? "⛏️" : ITEM[rc.out].icon) + '</div>' +
+        '<div class="txt"><b>' + rc.title + '</b><small>' + need + (ok ? "" : " · " + missingText(rc)) + '</small></div>' +
+        '<button class="btn" data-craft="' + rc.key + '"' + (ok ? "" : " disabled") + '>Сделать</button>' +
+      '</div>';
+    }).join("");
+    list.querySelectorAll("[data-craft]").forEach(btn => {
+      btn.addEventListener("click", () => craft(btn.dataset.craft));
+    });
+  }
+
+  function craft(key){
+    const rc = RECIPES.find(r => r.key === key);
+    if (!rc || !canCraft(rc)) return;
+    Object.keys(rc.need).forEach(id => {
+      inv[id] -= rc.need[id];
+      if (inv[id] <= 0) delete inv[id];
+    });
+    if (rc.out === "pick") pick = Math.max(pick, rc.pick);
+    else inv[rc.out] = (inv[rc.out] || 0) + (rc.key === "planks" || rc.key === "stick" || rc.key === "torch" ? 4 : 1);
+    renderHotbar();
+    renderCraft();
+    updateHud();
+    updateGoal();
+  }
+
+  function toggleCraft(force){
+    const ov = document.getElementById("craftOverlay");
+    const open = force === undefined ? ov.hidden : force;
+    if (open){ renderCraft(); ov.hidden = false; }
+    else ov.hidden = true;
+  }
+
+  function reset(){
+    inv = {};
+    pick = 0;
+    mined = 0;
+    sel = 0;
+    setMode("mine");
+    elapsed = 0;
+    won = false;
+    running = true;
+    startAt = performance.now();
+    generate();
+    renderHotbar();
+    renderCraft();
+    updateHud();
+    updateGoal();
+    document.getElementById("winOverlay").hidden = true;
+    document.getElementById("craftOverlay").hidden = true;
+    document.getElementById("startOverlay").hidden = true;
+    saveMC();
+    renderMCRecords();
+  }
+
+  function win(){
+    if (won) return;
+    won = true;
+    running = false;
+    document.getElementById("winTime").textContent = fmtTime(elapsed);
+    document.getElementById("winMined").textContent = String(mined);
+    document.getElementById("winDepth").textContent = depthNow() + " м";
+    document.getElementById("winPick").textContent = PICKNAME[pick];
+    document.getElementById("winOverlay").hidden = false;
+    saveMCScore();
+    saveMC();
+  }
+
+  function update(dt){
+    if (elapsed === 0) startAt = performance.now();
+    elapsed = performance.now() - startAt;
+
+    const left = keys.ArrowLeft || keys.KeyA || touch.left;
+    const right = keys.ArrowRight || keys.KeyD || touch.right;
+    player.vx = (right ? SPEED : 0) - (left ? SPEED : 0);
+    if (player.vx) player.face = Math.sign(player.vx);
+
+    if ((keys.Space || keys.KeyW || keys.ArrowUp || touch.jump) && player.onGround){
+      player.vy = -JUMP;
+      player.onGround = false;
+    }
+
+    player.vy = Math.min(player.vy + GRAV*dt, 980);
+
+    const oldX = player.x;
+    player.x += player.vx * dt;
+    if (collides()) player.x = oldX;
+
+    const oldY = player.y;
+    player.y += player.vy * dt;
+    if (collides()){
+      if (player.vy > 0) player.onGround = true;
+      player.y = oldY;
+      player.vy = 0;
+    } else {
+      player.onGround = false;
+    }
+
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    const tx = clamp(player.x + player.w/2 - cw/2, 0, Math.max(0, WW*T - cw));
+    const ty = clamp(player.y + player.h/2 - ch*0.56, 0, Math.max(0, WH*T - ch));
+    cam.x += (tx - cam.x) * Math.min(1, dt*8);
+    cam.y += (ty - cam.y) * Math.min(1, dt*8);
+
+    hudTimer += dt;
+    if (hudTimer > 0.2){
+      hudTimer = 0;
+      updateHud();
+    }
+  }
+
+  function hash(x,y){
+    let h = x*374761393 + y*668265263;
+    h = (h ^ (h >> 13)) * 1274126177;
+    return ((h ^ (h >> 16)) >>> 0) / 4294967296;
+  }
+
+  function drawTile(id, tx, ty, sx, sy){
+    const def = DEF[id];
+    ctx.fillStyle = def.color;
+    ctx.fillRect(sx, sy, T+1, T+1);
+    const r = hash(tx,ty);
+
+    if (id === GRASS){
+      ctx.fillStyle = def.top;
+      ctx.fillRect(sx, sy, T+1, 10);
+      ctx.fillStyle = "rgba(255,255,255,.10)";
+      ctx.fillRect(sx, sy, T+1, 3);
+    } else if (id === DIRT || id === GRASS){
+      ctx.fillStyle = "rgba(0,0,0,.10)";
+      for (let i=0;i<3;i++){
+        const px = sx + ((r*97 + i*13) % 26);
+        const py = sy + 12 + ((r*61 + i*17) % 16);
+        ctx.fillRect(px, py, 3, 3);
+      }
+    } else if (id === STONE || def.ore){
+      ctx.fillStyle = "rgba(255,255,255,.07)";
+      ctx.fillRect(sx+2, sy+2, 12, 3);
+      ctx.fillStyle = "rgba(0,0,0,.12)";
+      for (let i=0;i<3;i++){
+        const px = sx + ((r*89 + i*29) % 26);
+        const py = sy + ((r*53 + i*31) % 26);
+        ctx.fillRect(px, py, 4, 4);
+      }
+      if (def.ore){
+        ctx.fillStyle = def.ore;
+        const spots = [[7,7],[19,10],[11,20],[22,21]];
+        spots.forEach((p,i) => {
+          if (r*4 > i*0.8) ctx.fillRect(sx+p[0], sy+p[1], 5, 5);
+        });
+        if (id === DIAMOND){
+          ctx.fillStyle = "rgba(180,255,255,.7)";
+          ctx.fillRect(sx+8, sy+8, 2, 2);
+          ctx.fillRect(sx+20, sy+11, 2, 2);
+        }
+      }
+    } else if (id === WOOD){
+      ctx.fillStyle = "rgba(0,0,0,.18)";
+      ctx.fillRect(sx+6, sy, 2, T);
+      ctx.fillRect(sx+16, sy, 2, T);
+      ctx.fillRect(sx+24, sy, 2, T);
+      ctx.fillStyle = "rgba(255,255,255,.08)";
+      ctx.fillRect(sx+2, sy, 2, T);
+    } else if (id === LEAF){
+      ctx.fillStyle = "rgba(0,0,0,.18)";
+      for (let i=0;i<4;i++){
+        ctx.fillRect(sx + ((r*71 + i*19) % 26), sy + ((r*43 + i*23) % 26), 4, 4);
+      }
+      ctx.fillStyle = "rgba(160,255,140,.15)";
+      ctx.fillRect(sx+3, sy+4, 7, 5);
+    } else if (id === PLANKS){
+      ctx.fillStyle = "rgba(0,0,0,.16)";
+      for (let i=1;i<4;i++) ctx.fillRect(sx, sy + i*8, T, 2);
+      ctx.fillRect(sx+15, sy, 2, 8);
+      ctx.fillRect(sx+8, sy+8, 2, 8);
+    } else if (id === BENCH){
+      ctx.fillStyle = "rgba(0,0,0,.22)";
+      ctx.fillRect(sx, sy, T, 5);
+      ctx.fillRect(sx, sy+13, T, 2);
+      ctx.fillRect(sx+6, sy+5, 2, 8);
+      ctx.fillRect(sx+24, sy+5, 2, 8);
+      ctx.fillStyle = "rgba(255,255,255,.1)";
+      ctx.fillRect(sx+2, sy+2, 6, 2);
+    } else if (id === TORCH){
+      ctx.fillStyle = "rgba(0,0,0,0)";
+      ctx.clearRect(sx, sy, T, T);
+      ctx.fillStyle = "#6b4a24";
+      ctx.fillRect(sx+14, sy+12, 4, 18);
+      const g = ctx.createRadialGradient(sx+16, sy+10, 2, sx+16, sy+10, 34);
+      g.addColorStop(0, "rgba(255,196,80,.55)");
+      g.addColorStop(1, "rgba(255,196,80,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(sx-18, sy-24, 68, 68);
+      ctx.fillStyle = "#ffc450";
+      ctx.fillRect(sx+13, sy+6, 6, 8);
+      ctx.fillStyle = "#ffe9a8";
+      ctx.fillRect(sx+14, sy+8, 3, 4);
+    } else if (id === BEDROCK){
+      ctx.fillStyle = "rgba(255,255,255,.05)";
+      for (let i=0;i<4;i++){
+        ctx.fillRect(sx + ((r*83 + i*21) % 26), sy + ((r*59 + i*13) % 26), 5, 5);
+      }
+    }
+  }
+
+  function draw(){
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    if (!W || !H) return;
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#78b7ff");
+    sky.addColorStop(0.7, "#c9e8ff");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    const sunX = W*0.82 - cam.x*0.02, sunY = 70;
+    ctx.fillStyle = "rgba(255,250,220,.9)";
+    ctx.beginPath(); ctx.arc(sunX, sunY, 34, 0, Math.PI*2); ctx.fill();
+
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    for (let i=0;i<6;i++){
+      const cx = ((i*520 - cam.x*0.25) % (W+520)) - 120;
+      const cy = 40 + (i%3)*46;
+      ctx.fillRect(cx, cy, 120, 16);
+      ctx.fillRect(cx+22, cy-14, 74, 16);
+    }
+
+    const x0 = Math.floor(cam.x/T) - 1, x1 = Math.ceil((cam.x+W)/T) + 1;
+    const y0 = Math.floor(cam.y/T) - 1, y1 = Math.ceil((cam.y+H)/T) + 1;
+
+    for (let tx=x0; tx<=x1; tx++){
+      const surf = heights[clamp(tx,0,WW-1)];
+      for (let ty=y0; ty<=y1; ty++){
+        const sx = Math.round(tx*T - cam.x), sy = Math.round(ty*T - cam.y);
+        const id = get(tx,ty);
+        if (id === AIR){
+          if (ty > surf){
+            ctx.fillStyle = "#191f28";
+            ctx.fillRect(sx, sy, T+1, T+1);
+          }
+          continue;
+        }
+        drawTile(id, tx, ty, sx, sy);
+      }
+    }
+
+    if (holdTile){
+      const key = holdTile.x + "," + holdTile.y;
+      if (dmg.has(key)){
+        const def = DEF[get(holdTile.x, holdTile.y)];
+        const left = dmg.get(key) / (def ? def.hp : 1);
+        const sx = holdTile.x*T - cam.x, sy = holdTile.y*T - cam.y;
+        ctx.strokeStyle = "rgba(0,0,0,.55)";
+        ctx.lineWidth = 2;
+        for (let i=0;i<3;i++){
+          ctx.beginPath();
+          ctx.moveTo(sx + 4 + i*9, sy + 3);
+          ctx.lineTo(sx + 10 + i*9, sy + T - 4);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "rgba(255,255,255,.16)";
+        ctx.fillRect(sx, sy + T - 5, T*(1-left), 4);
+      }
+    }
+
+    const px = Math.round(player.x - cam.x), py = Math.round(player.y - cam.y);
+    ctx.fillStyle = "rgba(0,0,0,.18)";
+    ctx.beginPath();
+    ctx.ellipse(px + player.w/2, py + player.h - 2, player.w*0.75, 5, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    const shirt = "#3b6fd4", pants = "#2c3e70", skin = "#e0b080";
+    ctx.fillStyle = pants;
+    ctx.fillRect(px+3, py+28, 7, 16);
+    ctx.fillRect(px+12, py+28, 7, 16);
+    ctx.fillStyle = shirt;
+    ctx.fillRect(px+2, py+13, 18, 17);
+    ctx.fillStyle = skin;
+    ctx.fillRect(px+5, py+1, 12, 12);
+    ctx.fillStyle = "#6b4a2a";
+    ctx.fillRect(px+5, py, 12, 4);
+    ctx.fillStyle = "#1b2334";
+    ctx.fillRect(px + (player.face > 0 ? 12 : 6), py+6, 3, 3);
+  }
+
+  function loop(ts){
+    const dt = last ? Math.min(0.033, (ts-last)/1000) : 0;
+    last = ts;
+    if (running && !won) update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function resize(){
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.round(r.width * dpr));
+    canvas.height = Math.max(1, Math.round(r.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+
+  canvas.addEventListener("pointerdown", e => {
+    if (!running || won) return;
+    e.preventDefault();
+    const t = tileFromEvent(e);
+    if (e.button === 2 || mode === "place") { placeAt(t); return; }
+    if (get(t.x,t.y) === BENCH){
+      if (inReach(t)) { toggleCraft(true); toast("Верстак открыт"); }
+      else toast("Слишком далеко");
+      return;
+    }
+    startMine(t);
+  });
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  window.addEventListener("pointerup", stopMine);
+  window.addEventListener("pointercancel", stopMine);
+  window.addEventListener("blur", stopMine);
+
+  document.addEventListener("keydown", e => {
+    if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","KeyA","KeyD","KeyW"].includes(e.code)) e.preventDefault();
+    keys[e.code] = true;
+    if (e.code === "KeyE") toggleCraft();
+    if (e.code === "Escape") toggleCraft(false);
+    if (/^Digit[1-6]$/.test(e.code)){
+      sel = Number(e.code.slice(5)) - 1;
+      renderHotbar();
+    }
+  });
+  document.addEventListener("keyup", e => { keys[e.code] = false; });
+
+  document.querySelectorAll("[data-key]").forEach(btn => {
+    const key = btn.dataset.key;
+    const on = e => { e.preventDefault(); touch[key] = true; };
+    const off = e => { e.preventDefault(); touch[key] = false; };
+    btn.addEventListener("pointerdown", on);
+    btn.addEventListener("pointerup", off);
+    btn.addEventListener("pointerleave", off);
+    btn.addEventListener("pointercancel", off);
+  });
+
+  document.getElementById("modeBtn").addEventListener("click", () => {
+    setMode(mode === "mine" ? "place" : "mine");
+    toast(mode === "mine" ? "Режим: копать" : "Режим: ставить блок");
+  });
+
+  document.getElementById("craftBtn").addEventListener("click", () => toggleCraft());
+  document.getElementById("closeCraft").addEventListener("click", () => toggleCraft(false));
+  document.getElementById("craftOverlay").addEventListener("click", e => {
+    if (e.target.id === "craftOverlay") toggleCraft(false);
+  });
+  document.getElementById("playBtn").addEventListener("click", reset);
+  document.getElementById("againBtn").addEventListener("click", reset);
+  document.getElementById("closeWin").addEventListener("click", () => {
+    document.getElementById("winOverlay").hidden = true;
+  });
+
+  document.getElementById("mcResume").addEventListener("click", () => {
+    document.getElementById("startOverlay").hidden = true;
+    running = !won;
+  });
+  document.getElementById("mcName").addEventListener("input", renderMCRecords);
+
+  window.addEventListener("resize", resize);
+  window.addEventListener("pagehide", saveMC);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) saveMC(); });
+
+  renderHotbar();
+  renderCraft();
+  generate();
+
+  const restored = restoreMC();
+  if (restored){
+    if (restored.name) document.getElementById("mcName").value = restored.name;
+    if (won){
+      document.getElementById("winTime").textContent = fmtTime(elapsed);
+      document.getElementById("winMined").textContent = String(mined);
+      document.getElementById("winDepth").textContent = depthNow() + " м";
+      document.getElementById("winPick").textContent = PICKNAME[pick];
+      document.getElementById("winOverlay").hidden = false;
+    } else {
+      document.getElementById("mcResume").hidden = false;
+    }
+  } else {
+    const last = localStorage.getItem(PLAYER_KEY) || "";
+    if (last) document.getElementById("mcName").value = last;
+  }
+
+  renderMCRecords();
+  renderHotbar();
+  updateHud();
+  updateGoal();
+  setInterval(saveMC, 4000);
+  resize();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
