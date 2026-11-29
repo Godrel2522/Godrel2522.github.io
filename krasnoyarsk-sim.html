@@ -213,6 +213,21 @@
   .goal-card .diff.mid{color:var(--warm)}
   .goal-card .diff.hard{color:var(--danger)}
   .note{font-size:11px;color:var(--muted-2);margin:10px 0 0;line-height:1.6}
+  .auth{margin:2px 0 16px;border:1px solid rgba(143,211,255,.25);background:rgba(143,211,255,.05);border-radius:12px;padding:12px 13px}
+  .auth-head{font-size:12px;color:var(--ice);margin-bottom:9px;line-height:1.45}
+  .auth-head span{font-weight:600}
+  .auth-fields{display:flex;gap:8px;flex-wrap:wrap}
+  .auth-fields input{flex:1;min-width:130px;border:1px solid var(--line);background:rgba(10,16,26,.65);color:var(--text);border-radius:9px;padding:9px 11px;font-size:14px;font-family:inherit;outline:none}
+  .auth-fields input:focus{border-color:rgba(143,211,255,.6);box-shadow:0 0 0 3px rgba(143,211,255,.12)}
+  .auth-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+  .auth-actions .btn{flex:1}
+  .auth-msg{font-size:11.5px;color:var(--warm);margin:8px 0 0;line-height:1.45;min-height:0}
+  .auth-msg.ok{color:#8fd96a}
+  .auth-msg.busy{color:var(--muted)}
+.auth-msg.bad{color:#ff7a7a}
+  .session-line{display:flex;align-items:center;gap:8px;justify-content:center;margin:10px 0 2px;font-size:12px;color:var(--muted-2)}
+  .session-line b{color:var(--ice);font-weight:600}
+  .session-line button{background:none;border:none;color:var(--muted-2);text-decoration:underline;cursor:pointer;font-size:12px;padding:0}
 
   .records{margin:14px 0 4px;border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:12px;padding:11px 13px}
   .rec-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:10.5px;letter-spacing:.5px;color:var(--muted);text-transform:uppercase;margin-bottom:7px}
@@ -422,7 +437,22 @@
     <h2>Кто сегодня работает?</h2>
     <p class="lead">Выбери город и цель. Дальше — 12 дней, заказы и энергия, которая кончается. Успей собрать на то, что выбрал.</p>
 
-    <div class="field">
+    <div class="auth" id="authBox">
+      <div class="auth-head" id="authHead">
+        <span>Придумай ник и пароль — рекорды уйдут в общий топ-10</span>
+      </div>
+      <div class="auth-fields">
+        <input id="authNick" type="text" maxlength="14" placeholder="Ник" autocomplete="off">
+        <input id="authPass" type="password" maxlength="40" placeholder="Пароль" autocomplete="off">
+      </div>
+      <div class="auth-actions">
+        <button class="btn" id="authCreate" type="button">Создать ник</button>
+        <button class="btn solid" id="authLogin" type="button">Войти</button>
+      </div>
+      <p class="auth-msg" id="authMsg"></p>
+    </div>
+
+    <div class="field" style="display:none">
       <label for="playerName">Как тебя зовут</label>
       <input id="playerName" type="text" maxlength="14" placeholder="Например, Миша" autocomplete="off">
     </div>
@@ -489,6 +519,7 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="cloud.js"></script>
 <script>
 (function(){
   "use strict";
@@ -649,23 +680,23 @@
 
   function saveScore(){
     if (!S) return;
-    const list = winterScores();
+    const nick = (window.IGROTEKA && window.IGROTEKA.session()) ? window.IGROTEKA.session().nick : "";
+    if (!nick) return;
     const entry = {
-      runId: S.runId,
-      name: S.name,
-      balance: S.balance,
-      goal: S.goal.label,
-      value: S.goal.value,
-      reached: S.balance >= S.goal.value,
-      days: S.day,
+      n: nick,
+      b: S.balance,
+      g: S.goal.label,
+      v: S.goal.value,
+      d: S.day,
       ms: Math.round(S.playMs || 0),
       ts: Date.now()
     };
-    const at = list.findIndex(x => x && x.runId === S.runId);
-    if (at >= 0) list[at] = entry;
-    else list.push(entry);
-    list.sort((a, b) => b.balance - a.balance);
-    lsSet(STORE.scores, list.slice(0, 200));
+    window.IGROTEKA.topPush(window.IGROTEKA.TOP.winter.key, entry, window.IGROTEKA.TOP.winter.cmp)
+      .then(function (top) {
+        const mine = top.filter(x => x.n === nick);
+        if (mine.length) toast("Рекорд: " + money(mine[0].b));
+      })
+      .catch(function () { toast("Не удалось сохранить рекорд — проверь интернет"); });
   }
   let goalsForGame = [];
   let toastTimer = null;
@@ -1174,7 +1205,14 @@
   }
 
   function startGame(){
-    const name = ($("#playerName").value || "").trim().slice(0, 14) || "Игрок";
+    const account = (window.IGROTEKA && window.IGROTEKA.session()) ? window.IGROTEKA.session().nick : "";
+    if (!account) {
+      authMsg("Сначала создай ник и войди — тогда игра начнётся.", "bad");
+      const box = document.getElementById("authBox");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    const name = account;
     const cityBtn = document.querySelector(".city-chip[aria-pressed='true']");
     const goalBtn = document.querySelector(".goal-card[aria-pressed='true']");
     const city = cityBtn ? cityBtn.dataset.city : CITIES[0];
@@ -1190,19 +1228,27 @@
   function renderRecords(){
     const el = $("#winterRecords");
     if (!el) return;
-    const list = winterScores();
-    const name = ($("#playerName").value || "").trim() || "Игрок";
-    const mine = bestScore(name);
-    const top = list.slice(0, 5);
-    el.innerHTML =
-      '<div class="rec-head"><span>Рекорды · только за 12 дней</span>' +
-      (mine ? "<b>твой рекорд: " + money(mine) + "</b>" : "") +
-      "</div>" +
-      (top.length
-        ? "<ol>" + top.map((x, i) =>
-            "<li><span>" + (i + 1) + ". " + esc(x.name) + "</span><b>" + money(x.balance) +
-            "<i>" + x.days + " дн. · " + timeText(x.ms) + "</i></b></li>").join("") + "</ol>"
-        : '<p class="rec-empty">Пока нет партий — стань первым.</p>');
+    const loading = '<div class="rec-head"><span>Общий топ-10 · только за 12 дней</span></div>' +
+      '<p class="rec-empty">Загружаю топ…</p>';
+    el.innerHTML = loading;
+    if (!window.IGROTEKA) { el.innerHTML = '<p class="rec-empty">Топ недоступен офлайн.</p>'; return; }
+    window.IGROTEKA.topGet(window.IGROTEKA.TOP.winter.key).then(function (top) {
+      const mineNick = (window.IGROTEKA.session() || {}).nick || "";
+      const mine = top.filter(x => x.n === mineNick && x.nick === undefined)[0];
+      const mineAny = top.filter(x => x.n === mineNick);
+      const rankLine = mineAny.length
+        ? "<b>твой рекорд: " + money(mineAny[0].b) + "</b>"
+        : "";
+      el.innerHTML =
+        '<div class="rec-head"><span>Общий топ-10 · только за 12 дней</span>' + rankLine + "</div>" +
+        (top.length
+          ? "<ol>" + top.map((x, i) =>
+              "<li><span>" + (i + 1) + ". " + esc(x.n) + "</span><b>" + money(x.b) +
+              "<i>" + x.d + " дн. · " + timeText(x.ms || 0) + "</i></b></li>").join("") + "</ol>"
+          : '<p class="rec-empty">Пока нет партий — стань первым.</p>');
+    }).catch(function () {
+      el.innerHTML = '<p class="rec-empty">Топ не загрузился. Проверь интернет.</p>';
+    });
   }
 
   function openStart(){
@@ -1278,6 +1324,72 @@
   renderCities();
   newGoals();
   render();
+
+  /* ---------- вход по нику и паролю (общий топ-10) ---------- */
+  const C = window.IGROTEKA;
+  let sessionNick = (C.session() || {}).nick || "";
+
+  function authUI(){
+    const box = document.getElementById("authBox");
+    if (!box) return;
+    if (sessionNick) {
+      box.innerHTML =
+        '<div class="session-line"><span>Ты вошла как <b>' + esc(sessionNick) + '</b></span>' +
+        '<button id="authOutBtn" type="button">выйти</button></div>' +
+        '<p class="auth-msg ok" style="margin:6px 0 0;text-align:center">Рекорды пойдут в общий топ-10</p>';
+      const out = document.getElementById("authOutBtn");
+      if (out) out.addEventListener("click", () => {
+        C.logout();
+        sessionNick = "";
+        authUI();
+        renderRecords();
+      });
+    } else {
+      box.innerHTML =
+        '<div class="auth-head"><span>Придумай ник и пароль — рекорды уйдут в общий топ-10</span></div>' +
+        '<div class="auth-fields">' +
+        '  <input id="authNick" type="text" maxlength="14" placeholder="Ник" autocomplete="off">' +
+        '  <input id="authPass" type="password" maxlength="40" placeholder="Пароль" autocomplete="off">' +
+        '</div>' +
+        '<div class="auth-actions">' +
+        '  <button class="btn" id="authCreate" type="button">Создать ник</button>' +
+        '  <button class="btn solid" id="authLogin" type="button">Войти</button>' +
+        '</div>' +
+        '<p class="auth-msg" id="authMsg"></p>'
+      ;
+      document.getElementById("authCreate").addEventListener("click", () => doAuth("create"));
+      document.getElementById("authLogin").addEventListener("click", () => doAuth("login"));
+      document.getElementById("authNick").addEventListener("keydown", e => { if (e.key === "Enter") doAuth("login"); });
+      document.getElementById("authPass").addEventListener("keydown", e => { if (e.key === "Enter") doAuth("login"); });
+    }
+  }
+
+  function authMsg(txt, cls){
+    const m = document.getElementById("authMsg");
+    if (m){ m.textContent = txt; m.className = "auth-msg" + (cls ? " " + cls : ""); }
+  }
+
+  function doAuth(mode){
+    const nick = document.getElementById("authNick").value;
+    const pass = document.getElementById("authPass").value;
+    if (!nick.trim()) { authMsg("Введи ник."); return; }
+    if (!pass) { authMsg("Придумай пароль (от 4 символов)."); return; }
+    authMsg("Подключаюсь…", "busy");
+    const p = mode === "create" ? C.register(nick, pass) : C.login(nick, pass);
+    p.then(res => {
+      if (res.ok) {
+        sessionNick = res.nick;
+        C.saveSession(res.nick, true);
+        authUI();
+        renderRecords();
+        toast("Привет, " + res.nick + "!");
+      } else {
+        authMsg(res.err);
+      }
+    }).catch(() => authMsg("Нет связи с облаком. Проверь интернет и попробуй ещё раз."));
+  }
+
+  authUI();
   renderRecords();
 })();
 </script>

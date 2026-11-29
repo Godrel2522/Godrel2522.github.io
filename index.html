@@ -121,6 +121,22 @@
   .board b{font-variant-numeric:tabular-nums}
   .board em{color:var(--dim);font-style:normal;font-size:11px;width:76px;text-align:right}
   .board li.empty{color:var(--dim);font-size:12.5px}
+  .auth{margin:2px 0 4px;border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:12px;padding:12px 13px}
+  .auth-head{font-size:12px;color:var(--dim);margin-bottom:9px;line-height:1.45}
+  .auth-head span{font-weight:600}
+  .auth-fields{display:flex;gap:8px;flex-wrap:wrap}
+  .auth-fields input{flex:1;min-width:130px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);border-radius:9px;padding:9px 11px;font-size:14px;font-family:inherit;outline:none}
+  .auth-fields input:focus{border-color:#79d15b}
+  .auth-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+  .auth-actions .btn{flex:1;padding:9px 12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);border-radius:9px;font-size:13px;cursor:pointer;font-family:inherit}
+  .auth-actions .btn:hover{background:rgba(255,255,255,.09)}
+  .auth-actions .btn.solid{background:#79d15b;color:#0b1707;border-color:transparent}
+  .auth-msg{font-size:11.5px;color:#ffcf7a;margin:8px 0 0;line-height:1.45}
+  .auth-msg.ok{color:#b6f09a}
+  .auth-msg.busy{color:var(--dim)}
+  .session-line{display:flex;align-items:center;gap:8px;justify-content:center;font-size:13px;color:var(--dim);flex-wrap:wrap}
+  .session-line b{color:#b6f09a;font-weight:600}
+  .session-line button{background:none;border:none;color:var(--dim);text-decoration:underline;cursor:pointer;font-size:13px;padding:0;font-family:inherit}
 
   @media (max-width:560px){
     .games{grid-template-columns:1fr}
@@ -178,16 +194,23 @@
 
   <section class="boards">
     <div class="board">
-      <h3>Зимняя подработка <span>лучший итог за 12 дней</span></h3>
+      <h3>Зимняя подработка <span>общий топ-10 · только за 12 дней</span></h3>
       <ol id="boardWinter"></ol>
     </div>
     <div class="board">
-      <h3>Кубический мир <span>быстрее всех нашёл алмаз</span></h3>
+      <h3>Кубический мир <span>общий топ-10 · быстрее всех нашёл алмаз</span></h3>
       <ol id="boardMc"></ol>
+    </div>
+  </section>
+  <section class="boards" style="margin-top:10px">
+    <div class="board">
+      <h3>Аккаунт <span>один ник и пароль на все игры</span></h3>
+      <div class="auth" id="menuAuth"></div>
     </div>
   </section>
 </div>
 
+<script src="cloud.js"></script>
 <script>
 (function(){
   function read(key, fallback){
@@ -205,15 +228,8 @@
     return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
   }
 
-  const meRaw = localStorage.getItem("igroteka:player") || "";
-  let me = meRaw;
-  try {
-    const parsed = JSON.parse(meRaw);
-    if (typeof parsed === "string") me = parsed;
-  } catch (e) { me = meRaw; }
-  me = me.trim();
-  const winter = read("igroteka:winter:scores", []).slice().sort((a, b) => b.balance - a.balance).slice(0, 6);
-  const mc = read("igroteka:mc:scores", []).slice().sort((a, b) => a.ms - b.ms).slice(0, 6);
+  const C = window.IGROTEKA;
+  let me = ((C.session() || {}).nick || "").trim();
 
   function row(i, name, value, note, mine){
     return '<li class="' + (mine ? "me" : "") + '"><span class="pos">' + (i + 1) + '</span>' +
@@ -221,15 +237,83 @@
       '<b>' + value + '</b>' + (note ? '<em>' + note + '</em>' : '') + '</li>';
   }
 
-  const w = document.getElementById("boardWinter");
-  w.innerHTML = winter.length
-    ? winter.map((x, i) => row(i, x.name, money(x.balance), x.days + " дн. · " + time(x.ms || 0), x.name === me)).join("")
-    : '<li class="empty">Пока никто не финишировал — будь первым.</li>';
+  function mountBoard(id, key, fmt, noteOf, mineNick){
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = '<li class="empty">Загружаю топ…</li>';
+    C.topGet(key).then(function (top) {
+      el.innerHTML = top.length
+        ? top.map((x, i) => row(i, x.n, fmt(x), noteOf(x), x.n === mineNick)).join("")
+        : '<li class="empty">Пока никто не финишировал — будь первым.</li>';
+    }).catch(function () {
+      el.innerHTML = '<li class="empty">Топ не загрузился. Проверь интернет.</li>';
+    });
+  }
 
-  const m = document.getElementById("boardMc");
-  m.innerHTML = mc.length
-    ? mc.map((x, i) => row(i, x.name, time(x.ms), x.mined + " блоков", x.name === me)).join("")
-    : '<li class="empty">Пока никто не нашёл алмаз.</li>';
+  function refreshBoards(){
+    me = ((C.session() || {}).nick || "").trim();
+    mountBoard("boardWinter", C.TOP.winter.key, x => money(x.b), x => x.d + " дн. · " + time(x.ms || 0), me);
+    mountBoard("boardMc", C.TOP.mc.key, x => time(x.ms), x => x.mined + " блоков", me);
+  }
+
+  function authUI(){
+    const box = document.getElementById("menuAuth");
+    if (!box) return;
+    const nick = ((C.session() || {}).nick || "").trim();
+    if (nick) {
+      box.innerHTML =
+        '<div class="session-line"><span>Ты вошла как <b>' + esc(nick) + '</b></span>' +
+        '<button id="authOutBtn" type="button">выйти</button></div>';
+      document.getElementById("authOutBtn").addEventListener("click", () => {
+        C.logout();
+        authUI();
+        refreshBoards();
+      });
+    } else {
+      box.innerHTML =
+        '<div class="auth-head"><span>Один ник и пароль на все игры — рекорды уйдут в общий топ-10</span></div>' +
+        '<div class="auth-fields">' +
+        '  <input id="authNick" type="text" maxlength="14" placeholder="Ник" autocomplete="off">' +
+        '  <input id="authPass" type="password" maxlength="40" placeholder="Пароль" autocomplete="off">' +
+        '</div>' +
+        '<div class="auth-actions">' +
+        '  <button class="btn" id="authCreate" type="button">Создать ник</button>' +
+        '  <button class="btn solid" id="authLogin" type="button">Войти</button>' +
+        '</div>' +
+        '<p class="auth-msg" id="authMsg"></p>'
+      ;
+      document.getElementById("authCreate").addEventListener("click", () => doAuth("create"));
+      document.getElementById("authLogin").addEventListener("click", () => doAuth("login"));
+      document.getElementById("authNick").addEventListener("keydown", e => { if (e.key === "Enter") doAuth("login"); });
+      document.getElementById("authPass").addEventListener("keydown", e => { if (e.key === "Enter") doAuth("login"); });
+    }
+  }
+
+  function authMsg(txt, cls){
+    const m = document.getElementById("authMsg");
+    if (m){ m.textContent = txt; m.className = "auth-msg" + (cls ? " " + cls : ""); }
+  }
+
+  function doAuth(mode){
+    const nick = document.getElementById("authNick").value;
+    const pass = document.getElementById("authPass").value;
+    if (!nick.trim()) { authMsg("Введи ник."); return; }
+    if (!pass) { authMsg("Придумай пароль (от 4 символов)."); return; }
+    authMsg("Подключаюсь…", "busy");
+    const p = mode === "create" ? C.register(nick, pass) : C.login(nick, pass);
+    p.then(res => {
+      if (res.ok) {
+        C.saveSession(res.nick, true);
+        authUI();
+        refreshBoards();
+      } else {
+        authMsg(res.err);
+      }
+    }).catch(() => authMsg("Нет связи с облаком. Проверь интернет и попробуй ещё раз."));
+  }
+
+  authUI();
+  refreshBoards();
 })();
 </script>
 </body>

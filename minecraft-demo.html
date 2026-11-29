@@ -100,7 +100,22 @@
   .namefield{display:flex;flex-direction:column;gap:6px;margin:14px 0}
   .namefield label{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--dim)}
   .namefield input{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:10px 12px;font-size:14px;font-family:inherit;outline:none}
-  .namefield input:focus{border-color:#79d15b}
+  .namefield input{flex:1;min-width:130px}
+  .auth{margin:2px 0 16px;border:1px solid rgba(121,209,91,.28);background:rgba(121,209,91,.06);border-radius:12px;padding:12px 13px}
+  .auth-head{font-size:12px;color:#b6f09a;margin-bottom:9px;line-height:1.45}
+  .auth-head span{font-weight:600}
+  .auth-fields{display:flex;gap:8px;flex-wrap:wrap}
+  .auth-fields input{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:10px 12px;font-size:14px;font-family:inherit;outline:none}
+  .auth-fields input:focus{border-color:#79d15b}
+  .auth-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+  .auth-actions .btn{flex:1}
+  .auth-msg{font-size:11.5px;color:#ffcf7a;margin:8px 0 0;line-height:1.45}
+  .auth-msg.ok{color:#b6f09a}
+  .auth-msg.busy{color:var(--dim)}
+.auth-msg.bad{color:#ff8080}
+  .session-line{display:flex;align-items:center;gap:8px;justify-content:center;margin:10px 0 2px;font-size:12px;color:var(--dim)}
+  .session-line b{color:#b6f09a;font-weight:600}
+  .session-line button{background:none;border:none;color:var(--dim);text-decoration:underline;cursor:pointer;font-size:12px;padding:0}
   .records{margin:14px 0 4px;border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:12px;padding:11px 13px}
   .rec-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:10.5px;letter-spacing:.5px;color:var(--dim);text-transform:uppercase;margin-bottom:7px}
   .rec-head b{color:#b6f09a;font-size:11.5px;text-transform:none;letter-spacing:0}
@@ -173,7 +188,19 @@
       <div><b>1–6</b> — выбрать блок, <b>E</b> — крафт</div>
     </div>
     <p class="lead" style="margin-bottom:6px">С чего начать: срубить дерево → сделать доски → верстак → деревянную кирку → камень → каменную кирку → железо → железную кирку → алмаз.</p>
-    <div class="namefield">
+    <div class="auth" id="authBox">
+      <div class="auth-head"><span>Придумай ник и пароль — рекорды уйдут в общий топ-10</span></div>
+      <div class="auth-fields">
+        <input id="authNick" type="text" maxlength="14" placeholder="Ник" autocomplete="off">
+        <input id="authPass" type="password" maxlength="40" placeholder="Пароль" autocomplete="off">
+      </div>
+      <div class="auth-actions">
+        <button class="btn" id="authCreate" type="button">Создать ник</button>
+        <button class="btn solid" id="authLogin" type="button">Войти</button>
+      </div>
+      <p class="auth-msg" id="authMsg"></p>
+    </div>
+    <div class="namefield" style="display:none">
       <label for="mcName">Как тебя зовут</label>
       <input id="mcName" type="text" maxlength="14" placeholder="Например, Миша" autocomplete="off">
     </div>
@@ -212,6 +239,7 @@
   </div>
 </div>
 
+<script src="cloud.js"></script>
 <script>
 (function(){
   const T = 32;
@@ -320,8 +348,9 @@
   function saveMC(){
     if (!running && !won) return;
     try {
+      const nick = sessionNickName();
       localStorage.setItem(MC_SAVE, JSON.stringify({
-        name: mcName(),
+        name: nick || mcName(),
         world: toB64(world),
         heights: Array.from(heights),
         inv: inv,
@@ -368,26 +397,32 @@
   }
 
   function saveMCScore(){
-    const list = mcScores();
-    list.push({ name: mcName(), ms: Math.round(elapsed), mined: mined, ts: Date.now() });
-    list.sort((a, b) => a.ms - b.ms);
-    try { localStorage.setItem(MC_SCORES, JSON.stringify(list.slice(0, 40))); } catch (e) {}
+    const nick = (window.IGROTEKA && window.IGROTEKA.session()) ? window.IGROTEKA.session().nick : "";
+    if (!nick) return;
+    const entry = { n: nick, ms: Math.round(elapsed), mined: mined, ts: Date.now() };
+    window.IGROTEKA.topPush(window.IGROTEKA.TOP.mc.key, entry, window.IGROTEKA.TOP.mc.cmp)
+      .then(function () { renderMCRecords(); })
+      .catch(function () { toast("Не удалось сохранить рекорд — проверь интернет"); });
   }
 
   function renderMCRecords(){
     const el = document.getElementById("mcRecords");
     if (!el) return;
-    const list = mcScores();
-    const name = mcName();
-    const mine = list.filter(x => x.name === name).sort((a, b) => a.ms - b.ms)[0];
-    el.innerHTML =
-      '<div class="rec-head"><span>Рекорды на этом устройстве</span>' +
-      (mine ? "<b>твой лучший: " + fmtTime(mine.ms) + "</b>" : "") +
-      "</div>" +
-      (list.length
-        ? "<ol>" + list.slice(0, 5).map((x, i) =>
-            "<li><span>" + (i+1) + ". " + esc(x.name) + "</span><b>" + fmtTime(x.ms) + "</b></li>").join("") + "</ol>"
-        : '<p class="rec-empty">Пока нет финишей — стань первым.</p>');
+    el.innerHTML = '<div class="rec-head"><span>Общий топ-10</span></div><p class="rec-empty">Загружаю топ…</p>';
+    if (!window.IGROTEKA) { el.innerHTML = '<p class="rec-empty">Топ недоступен офлайн.</p>'; return; }
+    window.IGROTEKA.topGet(window.IGROTEKA.TOP.mc.key).then(function (top) {
+      const mineNick = (window.IGROTEKA.session() || {}).nick || "";
+      const mine = top.filter(x => x.n === mineNick)[0];
+      const rankLine = mine ? "<b>твой лучший: " + fmtTime(mine.ms) + "</b>" : "";
+      el.innerHTML =
+        '<div class="rec-head"><span>Общий топ-10 · быстрее всех нашёл алмаз</span>' + rankLine + "</div>" +
+        (top.length
+          ? "<ol>" + top.map((x, i) =>
+              "<li><span>" + (i + 1) + ". " + esc(x.n) + "</span><b>" + fmtTime(x.ms) + "</b></li>").join("") + "</ol>"
+          : '<p class="rec-empty">Пока никто не нашёл алмаз — стань первым.</p>');
+    }).catch(function () {
+      el.innerHTML = '<p class="rec-empty">Топ не загрузился. Проверь интернет.</p>';
+    });
   }
 
   const GRAV = 1500, SPEED = 165, JUMP = 430;
@@ -719,7 +754,17 @@
     else ov.hidden = true;
   }
 
+  function sessionNickName(){
+    return (window.IGROTEKA && window.IGROTEKA.session()) ? window.IGROTEKA.session().nick : "";
+  }
+
   function reset(){
+    if (!sessionNickName()) {
+      authMsg("Сначала создай ник и войди — тогда мир откроется.", "bad");
+      const box = document.getElementById("authBox");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     inv = {};
     pick = 0;
     mined = 0;
@@ -1077,6 +1122,72 @@
   renderHotbar();
   updateHud();
   updateGoal();
+
+  /* ---------- вход по нику и паролю (общий топ-10) ---------- */
+  const C = window.IGROTEKA;
+  let sessionNick = (C.session() || {}).nick || "";
+
+  function authUI(){
+    const box = document.getElementById("authBox");
+    if (!box) return;
+    if (sessionNick) {
+      box.innerHTML =
+        '<div class="session-line"><span>Ты вошла как <b>' + esc(sessionNick) + '</b></span>' +
+        '<button id="authOutBtn" type="button">выйти</button></div>' +
+        '<p class="auth-msg ok" style="margin:6px 0 0;text-align:center">Рекорды пойдут в общий топ-10</p>';
+      const out = document.getElementById("authOutBtn");
+      if (out) out.addEventListener("click", () => {
+        C.logout();
+        sessionNick = "";
+        authUI();
+        renderMCRecords();
+      });
+    } else {
+      box.innerHTML =
+        '<div class="auth-head"><span>Придумай ник и пароль — рекорды уйдут в общий топ-10</span></div>' +
+        '<div class="auth-fields">' +
+        '  <input id="authNick" type="text" maxlength="14" placeholder="Ник" autocomplete="off">' +
+        '  <input id="authPass" type="password" maxlength="40" placeholder="Пароль" autocomplete="off">' +
+        '</div>' +
+        '<div class="auth-actions">' +
+        '  <button class="btn" id="authCreate" type="button">Создать ник</button>' +
+        '  <button class="btn solid" id="authLogin" type="button">Войти</button>' +
+        '</div>' +
+        '<p class="auth-msg" id="authMsg"></p>'
+      ;
+      document.getElementById("authCreate").addEventListener("click", () => doAuth("create"));
+      document.getElementById("authLogin").addEventListener("click", () => doAuth("login"));
+      document.getElementById("authNick").addEventListener("keydown", e => { if (e.key === "Enter") doAuth("login"); });
+      document.getElementById("authPass").addEventListener("keydown", e => { if (e.key === "Enter") doAuth("login"); });
+    }
+  }
+
+  function authMsg(txt, cls){
+    const m = document.getElementById("authMsg");
+    if (m){ m.textContent = txt; m.className = "auth-msg" + (cls ? " " + cls : ""); }
+  }
+
+  function doAuth(mode){
+    const nick = document.getElementById("authNick").value;
+    const pass = document.getElementById("authPass").value;
+    if (!nick.trim()) { authMsg("Введи ник."); return; }
+    if (!pass) { authMsg("Придумай пароль (от 4 символов)."); return; }
+    authMsg("Подключаюсь…", "busy");
+    const p = mode === "create" ? C.register(nick, pass) : C.login(nick, pass);
+    p.then(res => {
+      if (res.ok) {
+        sessionNick = res.nick;
+        C.saveSession(res.nick, true);
+        authUI();
+        renderMCRecords();
+        toast("Привет, " + res.nick + "!");
+      } else {
+        authMsg(res.err);
+      }
+    }).catch(() => authMsg("Нет связи с облаком. Проверь интернет и попробуй ещё раз."));
+  }
+
+  authUI();
   setInterval(saveMC, 4000);
   resize();
   requestAnimationFrame(loop);
