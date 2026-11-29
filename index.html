@@ -138,6 +138,14 @@
   .session-line b{color:#b6f09a;font-weight:600}
   .session-line button{background:none;border:none;color:var(--dim);text-decoration:underline;cursor:pointer;font-size:13px;padding:0;font-family:inherit}
 
+  .admin-box{margin-top:12px;border:1px dashed rgba(121,209,91,.45);border-radius:12px;padding:12px}
+  .admin-sec{margin-top:12px}
+  .admin-sec>b{display:block;font-size:11px;margin-bottom:6px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px}
+  .admin-row{display:flex;align-items:center;gap:8px;justify-content:space-between;border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:6px;font-size:13px}
+  .admin-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .admin-row button{background:rgba(255,255,255,.05);border:1px solid var(--line);color:#ffb3ad;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:inherit;flex:none}
+  .admin-row button:hover{background:rgba(255,90,80,.16)}
+
   @media (max-width:560px){
     .games{grid-template-columns:1fr}
     .count{display:none}
@@ -256,18 +264,69 @@
     mountBoard("boardMc", C.TOP.mc.key, x => time(x.ms), x => x.mined + " блоков", me, "Пока никто не нашёл алмаз — стань первым.");
   }
 
+  let flash = "";
+
   function authUI(){
     const box = document.getElementById("menuAuth");
     if (!box) return;
     const nick = ((C.session() || {}).nick || "").trim();
     if (nick) {
+      const admin = C.isAdmin();
       box.innerHTML =
         '<div class="session-line"><span>Ты вошла как <b>' + esc(nick) + '</b></span>' +
-        '<button id="authOutBtn" type="button">выйти</button></div>';
+        '<button id="authOutBtn" type="button">выйти</button></div>' +
+        '<div class="auth-actions">' +
+        '  <button class="btn" id="renameOpen" type="button">Сменить ник</button>' +
+        (admin ? '  <button class="btn solid" id="adminOpen" type="button">Админка</button>' : '') +
+        '</div>' +
+        '<div id="renameBox" hidden style="margin-top:10px">' +
+        '  <div class="auth-fields">' +
+        '    <input id="renameNick" type="text" maxlength="14" placeholder="Новый ник" autocomplete="off">' +
+        '    <input id="renamePass" type="password" maxlength="40" placeholder="Пароль" autocomplete="off">' +
+        '  </div>' +
+        '  <div class="auth-actions">' +
+        '    <button class="btn solid" id="renameSave" type="button">Сохранить</button>' +
+        '    <button class="btn" id="renameCancel" type="button">Отмена</button>' +
+        '  </div>' +
+        '  <p class="auth-msg" id="renameMsg"></p>' +
+        '</div>' +
+        (admin ? '<div class="admin-box" id="adminBox" hidden></div>' : '') +
+        (flash ? '<p class="auth-msg ok">' + esc(flash) + '</p>' : '');
+      flash = "";
+
       document.getElementById("authOutBtn").addEventListener("click", () => {
         C.logout();
         authUI();
         refreshBoards();
+      });
+
+      const rOpen = document.getElementById("renameOpen");
+      if (rOpen) rOpen.addEventListener("click", () => {
+        const rb = document.getElementById("renameBox");
+        rb.hidden = !rb.hidden;
+        if (!rb.hidden) document.getElementById("renameNick").focus();
+      });
+      const rCancel = document.getElementById("renameCancel");
+      if (rCancel) rCancel.addEventListener("click", () => { document.getElementById("renameBox").hidden = true; });
+      const rSave = document.getElementById("renameSave");
+      if (rSave) rSave.addEventListener("click", () => {
+        const nn = document.getElementById("renameNick").value;
+        const pp = document.getElementById("renamePass").value;
+        const msg = document.getElementById("renameMsg");
+        const say = (t, cls) => { msg.textContent = t; msg.className = "auth-msg" + (cls ? " " + cls : ""); };
+        if (!nn.trim()) { say("Введи новый ник."); return; }
+        if (!pp) { say("Введи пароль для подтверждения."); return; }
+        say("Меняю ник…", "busy");
+        C.renameNick(nn, pp).then(res => {
+          if (res.ok) { flash = "Ник изменён на «" + res.nick + "»."; authUI(); refreshBoards(); }
+          else say(res.err);
+        }).catch(() => say("Нет связи с облаком. Проверь интернет."));
+      });
+
+      const aOpen = document.getElementById("adminOpen");
+      if (aOpen) aOpen.addEventListener("click", () => {
+        const ab = document.getElementById("adminBox");
+        if (ab.hidden) openAdmin(); else ab.hidden = true;
       });
     } else {
       box.innerHTML =
@@ -287,6 +346,87 @@
       document.getElementById("authNick").addEventListener("keydown", e => { if (e.key === "Enter") doAuth("login"); });
       document.getElementById("authPass").addEventListener("keydown", e => { if (e.key === "Enter") doAuth("login"); });
     }
+  }
+
+  function adminMsg(txt, ok){
+    const m = document.getElementById("adminMsg");
+    if (m){ m.textContent = txt; m.className = "auth-msg" + (ok ? " ok" : ""); }
+  }
+
+  function openAdmin(){
+    const box = document.getElementById("adminBox");
+    if (!box) return;
+    box.hidden = false;
+    box.innerHTML =
+      '<div class="auth-head"><span>Админка · доступ только у Godrel2522</span></div>' +
+      '<p class="auth-msg" id="adminMsg"></p>' +
+      '<div class="admin-sec"><b>Аккаунты</b><div id="adminAccounts">Загружаю…</div></div>' +
+      '<div class="admin-sec"><b>Топ «Зимняя подработка»</b><div id="adminTopWinter">Загружаю…</div></div>' +
+      '<div class="admin-sec"><b>Топ «Кубический мир»</b><div id="adminTopMc">Загружаю…</div></div>';
+    loadAdminAccounts();
+    loadAdminTop("adminTopWinter", C.TOP.winter.key);
+    loadAdminTop("adminTopMc", C.TOP.mc.key);
+  }
+
+  function loadAdminAccounts(){
+    const el = document.getElementById("adminAccounts");
+    if (!el) return;
+    el.innerHTML = "Загружаю…";
+    C.listAccounts().then(list => {
+      el.innerHTML = list.length
+        ? list.map(a => '<div class="admin-row"><span>' + esc(a.nick) + '</span>' +
+            '<button type="button" data-delacc="' + esc(a.key) + '">удалить</button></div>').join("")
+        : '<p class="auth-msg">Аккаунтов пока нет.</p>';
+      el.querySelectorAll("[data-delacc]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const nick = btn.dataset.delacc;
+          if (!confirm("Удалить аккаунт «" + nick + "» вместе с его рекордами?")) return;
+          btn.disabled = true;
+          C.adminDeleteAccount(nick).then(res => {
+            adminMsg(res.ok ? "Аккаунт «" + nick + "» удалён." : res.err, res.ok);
+            loadAdminAccounts();
+            loadAdminTop("adminTopWinter", C.TOP.winter.key);
+            loadAdminTop("adminTopMc", C.TOP.mc.key);
+            refreshBoards();
+          }).catch(() => { btn.disabled = false; adminMsg("Нет связи с облаком."); });
+        });
+      });
+    }).catch(() => { el.innerHTML = '<p class="auth-msg">Список не загрузился.</p>'; });
+  }
+
+  function loadAdminTop(elId, key){
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.innerHTML = "Загружаю…";
+    C.topGet(key).then(top => {
+      el.innerHTML = top.length
+        ? top.map((x, i) => '<div class="admin-row"><span>' + (i + 1) + '. ' + esc(x.n) + '</span>' +
+            '<button type="button" data-delrec="' + esc(x.n) + '">убрать</button></div>').join("") +
+          '<div class="auth-actions"><button class="btn" type="button" data-clear="' + esc(key) + '">Очистить весь топ</button></div>'
+        : '<p class="auth-msg">Топ пуст.</p>';
+      el.querySelectorAll("[data-delrec]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const nick = btn.dataset.delrec;
+          if (!confirm("Убрать «" + nick + "» из этого топа?")) return;
+          btn.disabled = true;
+          C.adminRemoveFromTop(key, nick).then(res => {
+            adminMsg(res.ok ? "«" + nick + "» убран из топа." : res.err, res.ok);
+            loadAdminTop(elId, key);
+            refreshBoards();
+          }).catch(() => { btn.disabled = false; adminMsg("Нет связи с облаком."); });
+        });
+      });
+      const clr = el.querySelector("[data-clear]");
+      if (clr) clr.addEventListener("click", () => {
+        if (!confirm("Очистить весь этот топ?")) return;
+        clr.disabled = true;
+        C.adminClearTop(key).then(res => {
+          adminMsg(res.ok ? "Топ очищен." : res.err, res.ok);
+          loadAdminTop(elId, key);
+          refreshBoards();
+        }).catch(() => { clr.disabled = false; adminMsg("Нет связи с облаком."); });
+      });
+    }).catch(() => { el.innerHTML = '<p class="auth-msg">Топ не загрузился.</p>'; });
   }
 
   function authMsg(txt, cls){
