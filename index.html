@@ -237,14 +237,14 @@
       '<b>' + value + '</b>' + (note ? '<em>' + note + '</em>' : '') + '</li>';
   }
 
-  function mountBoard(id, key, fmt, noteOf, mineNick){
+  function mountBoard(id, key, fmt, noteOf, mineNick, emptyText){
     const el = document.getElementById(id);
     if (!el) return;
     el.innerHTML = '<li class="empty">Загружаю топ…</li>';
     C.topGet(key).then(function (top) {
       el.innerHTML = top.length
         ? top.map((x, i) => row(i, x.n, fmt(x), noteOf(x), x.n === mineNick)).join("")
-        : '<li class="empty">Пока никто не финишировал — будь первым.</li>';
+        : '<li class="empty">' + (emptyText || "Пока пусто — будь первым.") + '</li>';
     }).catch(function () {
       el.innerHTML = '<li class="empty">Топ не загрузился. Проверь интернет.</li>';
     });
@@ -252,8 +252,8 @@
 
   function refreshBoards(){
     me = ((C.session() || {}).nick || "").trim();
-    mountBoard("boardWinter", C.TOP.winter.key, x => money(x.b), x => x.d + " дн. · " + time(x.ms || 0), me);
-    mountBoard("boardMc", C.TOP.mc.key, x => time(x.ms), x => x.mined + " блоков", me);
+    mountBoard("boardWinter", C.TOP.winter.key, x => money(x.b), x => x.d + " дн. · " + time(x.ms || 0), me, "Пока никто не финишировал — будь первым.");
+    mountBoard("boardMc", C.TOP.mc.key, x => time(x.ms), x => x.mined + " блоков", me, "Пока никто не нашёл алмаз — стань первым.");
   }
 
   function authUI(){
