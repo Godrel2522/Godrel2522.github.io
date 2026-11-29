@@ -1,4 +1,4 @@
-/* РРіСЂРѕС‚РµРєР° вЂ” РІС…РѕРґ РїРѕ РЅРёРєСѓ Рё РїР°СЂРѕР»СЋ + РѕР±С‰РёР№ С‚РѕРї-10 (С‡РµСЂРµР· kvdb.io) */
+/* Игротека — вход по нику и паролю + общий топ-10 (через kvdb.io) */
 (function () {
   var BUCKET = "B27ja8TVvLpvqDU47W4roU";
   var BASE = "https://kvdb.io/" + BUCKET + "/";
@@ -51,7 +51,7 @@
     return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
   }
 
-  /* ---------- СЃРїРёСЃРѕРє Р°РєРєР°СѓРЅС‚РѕРІ (РґР»СЏ Р°РґРјРёРЅРєРё) ---------- */
+  /* ---------- список аккаунтов (для админки) ---------- */
   function rawAccounts() {
     return kget(ACCOUNTS).then(function (raw) {
       if (!raw) return [];
@@ -76,15 +76,15 @@
     }).catch(function () {});
   }
 
-  /* ---------- Р°РєРєР°СѓРЅС‚С‹ ---------- */
+  /* ---------- аккаунты ---------- */
   function register(nick, pass) {
     var n = norm(nick);
     var disp = displayNick(nick);
-    if (!n) return Promise.resolve({ ok: false, err: "Р’РІРµРґРё РЅРёРє: РѕС‚ 1 РґРѕ 14 СЃРёРјРІРѕР»РѕРІ." });
-    if (!pass || pass.length < 4) return Promise.resolve({ ok: false, err: "РџР°СЂРѕР»СЊ вЂ” РјРёРЅРёРјСѓРј 4 СЃРёРјРІРѕР»Р°." });
+    if (!n) return Promise.resolve({ ok: false, err: "Введи ник: от 1 до 14 символов." });
+    if (!pass || pass.length < 4) return Promise.resolve({ ok: false, err: "Пароль — минимум 4 символа." });
     return kget("u:" + n).then(function (existing) {
       if (existing !== null) {
-        return { ok: false, err: "РќРёРє В«" + disp + "В» СѓР¶Рµ Р·Р°РЅСЏС‚. Р’РѕР№РґРё РїРѕ РїР°СЂРѕР»СЋ РёР»Рё РІРѕР·СЊРјРё РґСЂСѓРіРѕР№ РЅРёРє." };
+        return { ok: false, err: "Ник «" + disp + "» уже занят. Войди по паролю или возьми другой ник." };
       }
       var s = saltHex();
       return sha256hex(s + "|" + pass).then(function (h) {
@@ -101,11 +101,11 @@
   function login(nick, pass) {
     var n = norm(nick);
     return kget("u:" + n).then(function (raw) {
-      if (raw === null) return { ok: false, err: "РўР°РєРѕРіРѕ РЅРёРєР° РµС‰С‘ РЅРµС‚ вЂ” РЅР°Р¶РјРё В«РЎРѕР·РґР°С‚СЊ РЅРёРєВ»." };
+      if (raw === null) return { ok: false, err: "Такого ника ещё нет — нажми «Создать ник»." };
       var rec;
-      try { rec = JSON.parse(raw); } catch (e) { return { ok: false, err: "РћС€РёР±РєР° РґР°РЅРЅС‹С… вЂ” РїРѕРїСЂРѕР±СѓР№ РµС‰С‘ СЂР°Р·." }; }
+      try { rec = JSON.parse(raw); } catch (e) { return { ok: false, err: "Ошибка данных — попробуй ещё раз." }; }
       return sha256hex(rec.s + "|" + (pass || "")).then(function (h) {
-        if (h !== rec.h) return { ok: false, err: "РќРµРІРµСЂРЅС‹Р№ РїР°СЂРѕР»СЊ. РџРѕРїСЂРѕР±СѓР№ РµС‰С‘ СЂР°Р·." };
+        if (h !== rec.h) return { ok: false, err: "Неверный пароль. Попробуй ещё раз." };
         rec.updated = Date.now();
         try { kset("u:" + n, JSON.stringify(rec)); } catch (e) {}
         accountsAdd(rec.n || n);
@@ -114,7 +114,7 @@
     });
   }
 
-  /* ---------- СЃРµСЃСЃРёСЏ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ ---------- */
+  /* ---------- сессия на устройстве ---------- */
   function session() {
     try { return JSON.parse(localStorage.getItem(SKEY) || "null"); } catch (e) { return null; }
   }
@@ -128,7 +128,7 @@
     try { localStorage.removeItem(SKEY); } catch (e) {}
   }
 
-  /* ---------- С‚РѕРї-10 ---------- */
+  /* ---------- топ-10 ---------- */
   function topGet(key) {
     return kget(key).then(function (raw) {
       if (!raw) return [];
@@ -153,7 +153,7 @@
     });
   }
 
-  /* ---------- СЃРјРµРЅР° РЅРёРєР° ---------- */
+  /* ---------- смена ника ---------- */
   function renameInTop(key, cmp, oldN, newDisp) {
     return topGet(key).then(function (list) {
       var touched = false;
@@ -174,24 +174,24 @@
 
   function renameNick(newNick, pass) {
     var s = session();
-    if (!s || !s.nick) return Promise.resolve({ ok: false, err: "РЎРЅР°С‡Р°Р»Р° РІРѕР№РґРё РІ Р°РєРєР°СѓРЅС‚." });
+    if (!s || !s.nick) return Promise.resolve({ ok: false, err: "Сначала войди в аккаунт." });
     var oldDisp = String(s.nick).trim();
     var oldN = norm(oldDisp);
     var newDisp = displayNick(newNick);
     var newN = norm(newNick);
-    if (!newN) return Promise.resolve({ ok: false, err: "Р’РІРµРґРё РЅРѕРІС‹Р№ РЅРёРє: РѕС‚ 1 РґРѕ 14 СЃРёРјРІРѕР»РѕРІ." });
-    if (newN === oldN) return Promise.resolve({ ok: false, err: "Р­С‚Рѕ С‚РѕС‚ Р¶Рµ РЅРёРє." });
+    if (!newN) return Promise.resolve({ ok: false, err: "Введи новый ник: от 1 до 14 символов." });
+    if (newN === oldN) return Promise.resolve({ ok: false, err: "Это тот же ник." });
     return kget("u:" + newN).then(function (taken) {
-      if (taken !== null) return { ok: false, err: "РќРёРє В«" + newDisp + "В» СѓР¶Рµ Р·Р°РЅСЏС‚." };
+      if (taken !== null) return { ok: false, err: "Ник «" + newDisp + "» уже занят." };
       return kget("u:" + oldN).then(function (raw) {
-        if (raw === null) return { ok: false, err: "РђРєРєР°СѓРЅС‚ РЅРµ РЅР°Р№РґРµРЅ вЂ” РІРѕР№РґРё Р·Р°РЅРѕРІРѕ." };
+        if (raw === null) return { ok: false, err: "Аккаунт не найден — войди заново." };
         var rec;
-        try { rec = JSON.parse(raw); } catch (e) { return { ok: false, err: "РћС€РёР±РєР° РґР°РЅРЅС‹С… Р°РєРєР°СѓРЅС‚Р°." }; }
+        try { rec = JSON.parse(raw); } catch (e) { return { ok: false, err: "Ошибка данных аккаунта." }; }
         var check = pass
           ? sha256hex(rec.s + "|" + pass).then(function (h) { return h === rec.h; })
           : Promise.resolve(true);
         return check.then(function (okPass) {
-          if (!okPass) return { ok: false, err: "РќРµРІРµСЂРЅС‹Р№ РїР°СЂРѕР»СЊ." };
+          if (!okPass) return { ok: false, err: "Неверный пароль." };
           rec.n = newDisp;
           rec.updated = Date.now();
           return kset("u:" + newN, JSON.stringify(rec))
@@ -212,7 +212,7 @@
     });
   }
 
-  /* ---------- Р°РґРјРёРЅРєР° (С‚РѕР»СЊРєРѕ РЅРёРє Godrel2522) ---------- */
+  /* ---------- админка (только ник Godrel2522) ---------- */
   function isAdmin() {
     var s = session();
     return !!s && norm(s.nick) === ADMIN;
@@ -240,7 +240,7 @@
   }
 
   function adminRemoveFromTop(key, nick) {
-    if (!isAdmin()) return Promise.resolve({ ok: false, err: "РќРµС‚ РґРѕСЃС‚СѓРїР°." });
+    if (!isAdmin()) return Promise.resolve({ ok: false, err: "Нет доступа." });
     var t = topByKey(key);
     var n = norm(nick);
     return topGet(key).then(function (list) {
@@ -250,18 +250,18 @@
   }
 
   function adminClearTop(key) {
-    if (!isAdmin()) return Promise.resolve({ ok: false, err: "РќРµС‚ РґРѕСЃС‚СѓРїР°." });
+    if (!isAdmin()) return Promise.resolve({ ok: false, err: "Нет доступа." });
     var t = topByKey(key);
     return writeTop(key, t.cmp, []).then(function () { return { ok: true, top: [] }; });
   }
 
   function adminDeleteAccount(nick) {
-    if (!isAdmin()) return Promise.resolve({ ok: false, err: "РќРµС‚ РґРѕСЃС‚СѓРїР°." });
+    if (!isAdmin()) return Promise.resolve({ ok: false, err: "Нет доступа." });
     var n = norm(nick);
-    if (!n) return Promise.resolve({ ok: false, err: "РџСѓСЃС‚РѕР№ РЅРёРє." });
-    if (n === ADMIN) return Promise.resolve({ ok: false, err: "РђРґРјРёРЅСЃРєРёР№ Р°РєРєР°СѓРЅС‚ СѓРґР°Р»РёС‚СЊ РЅРµР»СЊР·СЏ." });
+    if (!n) return Promise.resolve({ ok: false, err: "Пустой ник." });
+    if (n === ADMIN) return Promise.resolve({ ok: false, err: "Админский аккаунт удалить нельзя." });
     return kget("u:" + n).then(function (raw) {
-      if (raw === null) return { ok: false, err: "РўР°РєРѕРіРѕ Р°РєРєР°СѓРЅС‚Р° РЅРµС‚." };
+      if (raw === null) return { ok: false, err: "Такого аккаунта нет." };
       return kdel("u:" + n)
         .then(function () { return accountsDel(n); })
         .then(function () {
